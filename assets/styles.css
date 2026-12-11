@@ -415,6 +415,12 @@ button:focus-visible, .chip:focus-visible, .entry:focus-visible { outline: 2px s
 }
 .axis-text { fill: var(--text-muted); font-size: 11px; }
 .grid-line { stroke: var(--grid); stroke-width: 1; }
+.viz .chips.range { margin: 0 0 12px; padding: 2px 0; flex-wrap: wrap; overflow: visible; }
+.viz .chips.range .chip { padding: 7px 13px; font-size: 13.5px; }
+.sleep-map .map-label { font-weight: 650; fill: var(--text-secondary); font-size: 10.5px; }
+.sleep-map .map-sub { font-size: 9.5px; }
+:root { --awake-fill: #f2a600; }
+:root[data-dark="1"] { --awake-fill: #d28e05; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .tbl th, .tbl td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--hairline); }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
