@@ -198,17 +198,67 @@ export function rhythmChart({ days, width, rowH = 15, gap = 4, sleepColor = 'var
   return svg + '</svg>';
 }
 
+/**
+ * Sleep map: one thin row per day, oldest at the top, midnight to midnight
+ * across. Blue is asleep, amber is awake, grey is a day with nothing logged.
+ * Rows shrink with the range so six months still fits one screen.
+ *   days: [{ dayStart, hasData, blocks: [{ from, to, tip }] }]   from/to in hours 0–24
+ *   labels: [{ row, text, sub }]                                 left-hand markers
+ */
+export function sleepMapChart({ days, labels = [], width, sleepColor = 'var(--series-1)', awakeColor = 'var(--awake-fill)' }) {
+  const n = days.length;
+  const rowH = Math.max(2, Math.min(12, Math.floor(420 / Math.max(1, n))));
+  const gap = rowH >= 6 ? 1 : 0;
+  const padL = 50, padR = 6, padT = 18, padB = 20;
+  const w = Math.max(240, width);
+  const iw = w - padL - padR;
+  const ih = n * (rowH + gap) - gap;
+  const h = padT + ih + padB;
+  const px = hour => padL + (hour / 24) * iw;
+  const hourText = hr => hr % 24 === 0 ? '12a' : hr === 12 ? '12p' : hr > 12 ? `${hr - 12}p` : `${hr}a`;
+
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" class="sleep-map">`;
+  // hour axis top and bottom, every 3 hours
+  for (let hr = 0; hr <= 24; hr += 3) {
+    const x = px(hr).toFixed(1), anchor = hr === 0 ? 'start' : hr === 24 ? 'end' : 'middle';
+    svg += `<text class="axis-text" x="${x}" y="${padT - 6}" text-anchor="${anchor}">${hourText(hr)}</text>`;
+    svg += `<text class="axis-text" x="${x}" y="${h - 6}" text-anchor="${anchor}">${hourText(hr)}</text>`;
+  }
+  // rows: awake base, then sleep blocks
+  days.forEach((d, i) => {
+    const y = padT + i * (rowH + gap);
+    svg += `<rect x="${padL}" y="${y}" width="${iw}" height="${rowH}" fill="${d.hasData ? awakeColor : 'var(--surface-3)'}" data-tip="${esc(d.tip || '')}"/>`;
+    for (const b of d.blocks) {
+      const x = px(b.from), bw = Math.max(1, px(b.to) - px(b.from));
+      svg += `<rect x="${x.toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${rowH}" fill="${sleepColor}" data-tip="${esc(b.tip)}"/>`;
+    }
+  });
+  // light hour grid over the top so it reads through the fills
+  for (let hr = 6; hr < 24; hr += 6) {
+    svg += `<line class="grid-line" x1="${px(hr).toFixed(1)}" x2="${px(hr).toFixed(1)}" y1="${padT}" y2="${padT + ih}" stroke-opacity=".45"/>`;
+  }
+  // left-hand markers with a hairline across the map
+  for (const l of labels) {
+    const y = padT + l.row * (rowH + gap);
+    if (l.row) svg += `<line x1="${padL}" x2="${w - padR}" y1="${y}" y2="${y}" stroke="var(--surface-1)" stroke-width="1" stroke-opacity=".7"/>`;
+    svg += `<text class="axis-text map-label" x="${padL - 8}" y="${y + 9}" text-anchor="end">${esc(l.text)}</text>`;
+    if (l.sub) svg += `<text class="axis-text map-sub" x="${padL - 8}" y="${y + 20}" text-anchor="end">${esc(l.sub)}</text>`;
+  }
+  return svg + '</svg>';
+}
+
 export function legend(items) {
   return `<div class="viz-legend">${items.map(i =>
     `<span><i style="background:${i.color}"></i>${esc(i.label)}</span>`).join('')}</div>`;
 }
 
 /** Wrap a builder in a titled card and keep it sized to its container. */
-export function vizCard({ title, sub, build, legendItems, footer = '' }) {
+export function vizCard({ title, sub, build, legendItems, footer = '', controls = '' }) {
   const id = 'viz-' + Math.random().toString(36).slice(2, 9);
-  queueMicrotask(() => {
+  // The card's HTML may be awaited before it reaches the DOM, so wait for the host.
+  const attach = (tries = 0) => {
     const host = document.getElementById(id);
-    if (!host) return;
+    if (!host) { if (tries < 30) requestAnimationFrame(() => attach(tries + 1)); return; }
     const draw = () => {
       const w = host.clientWidth || 320;
       host.innerHTML = build(w);
@@ -216,10 +266,12 @@ export function vizCard({ title, sub, build, legendItems, footer = '' }) {
     draw();
     const ro = new ResizeObserver(draw);
     ro.observe(host);
-  });
+  };
+  queueMicrotask(() => attach());
   return `<section class="viz">
     <h3>${esc(title)}</h3>
     ${sub ? `<p class="viz-sub">${esc(sub)}</p>` : ''}
+    ${controls}
     <div id="${id}"></div>
     ${legendItems ? legend(legendItems) : ''}
     ${footer}
